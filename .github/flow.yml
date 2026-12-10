@@ -1,0 +1,13 @@
+version_prefix: TSTv                # release/TSTv1.2, hotfix/TSTv1.2.1, tag TSTv1.2
+board: Flow sandbox                 # the project's title, as gh --project takes it
+rc_label: Release candidate
+stacked_label: Stacked
+type_labels:                        # issue type -> PR label; other types get no PRs
+  Bug: Bugfix
+  Feature: Feature
+  Task: [Refactor, Infra, Tests, Documentation]   # a list: pick one per PR, with approval
+main_labels:                        # head branch -> label of its PR into main
+  release: Release
+  hotfix: Hotfix
+test_command: python -m pytest
+worktree_dir: .worktrees

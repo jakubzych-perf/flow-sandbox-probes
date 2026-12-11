@@ -1,0 +1,74 @@
+# The flow's Action (action-design.md, "The Action"): opened and no-link on an open PR into a release or hotfix
+# branch, opened or edited, merged on its merge there, and shipped on a release or hotfix merged into main. The jobs
+# that write an epic run one at a time in a group per release or hotfix branch, shipped by its head. With queue: max,
+# "Up to 100 jobs or workflow runs can be `pending` in the concurrency group", run "in first-in-first-out (FIFO)
+# order"; the default cancels a pending one and drops its event (GitHub's docs, "Control the concurrency of workflows
+# and jobs"). no-link's wait of up to 2 minutes queues per PR, so it holds none of them back.
+name: flow
+on:
+  pull_request:
+    # edited: an Issue: line added or changed after the PR opened; closed: a merge, which each job's if: tells apart
+    types: [opened, edited, closed]
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+jobs:
+  opened:
+    if: >-
+      (github.event.action == 'opened' || github.event.action == 'edited')
+      && github.event.pull_request.state == 'open'
+      && (startsWith(github.base_ref, 'release/') || startsWith(github.base_ref, 'hotfix/'))
+    concurrency:
+      group: flow-${{ github.base_ref }}
+      queue: max
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 .github/flow/flow.py opened
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+  no-link:
+    if: >-
+      (github.event.action == 'opened' || github.event.action == 'edited')
+      && github.event.pull_request.state == 'open'
+      && (startsWith(github.base_ref, 'release/') || startsWith(github.base_ref, 'hotfix/'))
+    concurrency:
+      group: flow-no-link-${{ github.event.pull_request.number }}
+      queue: max
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 .github/flow/flow.py nolink
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+  merged:
+    if: >-
+      github.event.action == 'closed' && github.event.pull_request.merged
+      && (startsWith(github.base_ref, 'release/') || startsWith(github.base_ref, 'hotfix/'))
+    concurrency:
+      group: flow-${{ github.base_ref }}
+      queue: max
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 .github/flow/flow.py merged
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+  shipped:
+    if: >-
+      github.event.action == 'closed' && github.event.pull_request.merged && github.base_ref == 'main'
+      && (startsWith(github.head_ref, 'release/') || startsWith(github.head_ref, 'hotfix/'))
+    concurrency:
+      group: flow-${{ github.head_ref }}
+      queue: max
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 .github/flow/flow.py shipped
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

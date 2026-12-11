@@ -1,0 +1,49 @@
+# The flow's checks (action-design.md, "The checks"): tests, pr-metadata, release-policy, and status, the one check the
+# rulesets require, which passes only when the other three succeeded. A job can wait only on jobs in its own workflow,
+# so flow-setup step 5 merges the repo's own CI into tests; until then tests is a placeholder.
+name: CI
+on:
+  pull_request:
+    # edited: a base change or an edited Issue: line; labeled and unlabeled: a label change, for pr-metadata
+    types: [opened, synchronize, reopened, edited, labeled, unlabeled]
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Replace this job with the repository's own tests (flow-setup step 5)."
+  pr-metadata:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 .github/flow/flow.py metadata
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+  release-policy:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          if [ "$BASE" = main ] && [[ "$HEAD" != release/* && "$HEAD" != hotfix/* ]]; then
+            echo "::error::main takes only release/* and hotfix/* branches; this PR's head is $HEAD"
+            exit 1
+          fi
+        env:
+          BASE: ${{ github.base_ref }}
+          HEAD: ${{ github.head_ref }}
+  status:
+    needs: [tests, pr-metadata, release-policy]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      # needs.* comes in no fixed order (GitHub's docs, "Object filters"), so a result can't be named by its position
+      - run: |
+          if [ "$RESULTS" != "success success success" ]; then
+            echo "::error::tests, pr-metadata and release-policy must all succeed; results, in no fixed order: $RESULTS"
+            exit 1
+          fi
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
